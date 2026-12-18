@@ -25,12 +25,14 @@ Preparar ambientes separados com MySQL compatível com utf8mb4, transações e T
 | --- | --- |
 | Rails | `RAILS_ENV`, `SECRET_KEY_BASE`, `RD_APP_HOST`, `RAILS_MAX_THREADS` |
 | MySQL | `JAWSDB_URL` do add-on exclusivo ou `RD_DB_HOST`, `RD_DB_PORT`, `RD_DB_NAME`, `RD_DB_USER`, `RD_DB_PASSWORD`, `RD_DB_SSL_CA` |
-| Sidekiq | `RD_JOBS`, `RD_REDIS_URL` ou `REDIS_URL`, `RD_REDIS_CA` |
+| Sidekiq | `RD_JOBS`, `RD_REDIS_URL` ou `REDIS_URL`, `RD_REDIS_CA` ou `RD_REDIS_CERT_DER` |
 | Active Storage | `BUCKETEER_AWS_ACCESS_KEY_ID`, `BUCKETEER_AWS_SECRET_ACCESS_KEY`, `BUCKETEER_AWS_REGION`, `BUCKETEER_BUCKET_NAME` |
 
 `PORT` é atribuído pelo Heroku. `RD_APP_HOST` deve ser apenas o hostname autorizado do aplicativo, sem protocolo. O domínio previsto de produção é `rd.chasebrasil.com`. A infraestrutura deve proporcionar variáveis na fase de inicialização, no release e, caso necessário, no build. A presença de `DATABASE_URL` ou `PRIMARY_DATABASE_URL` interrompe o carregamento por segurança. Conferir compatibilidade com o provedor MySQL antes de escolher o plano. Dimensionar conexões somando os processos web e worker. Confirmar o certificado da autoridade MySQL e o TLS de Redis.
 
 Até ativar a fila, o Active Job executa em modo inline. Só escalar o worker após configurar RD_JOBS=sidekiq e validar o Redis dedicado com TLS. Para os endereços RDS da região us-east-1, o arquivo config/rd-rds-us-east-1.crt contém somente os [certificados raiz públicos da AWS](https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem). Confirmar a região e ajustar RD_DB_SSL_CA se exigido pelo provedor.
+
+No Heroku Key-Value Store com nome interno diferente do host público, `RD_REDIS_CERT_DER` contém o certificado público final da instância em DER codificado em Base64. Ele tem precedência sobre a opção de CA. A conexão exige TLS 1.2 ou superior e confere o certificado completo no lugar do nome DNS externo. A primeira associação depende da confiança no certificado observado no destino fornecido pelo Heroku. Conferir o vínculo, o nome interno, as assinaturas, a validade e a correspondência por uma segunda conexão antes de usar a fila. Uma rotação interrompe as conexões. Revalidar o destino e o novo certificado, testar que um certificado diferente é rejeitado e verificar o PING antes de atualizar a configuração. Nunca copiar o valor de outra instância ou habilitar substituição automática.
 
 O Procfile declara migrações na fase de release, Puma no processo web e Sidekiq em worker separado. O projeto usa arquivos públicos estáticos e não precisa compilar o ZIP. Não há integração automática configurada por estes arquivos.
 
