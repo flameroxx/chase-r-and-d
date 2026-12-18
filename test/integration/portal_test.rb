@@ -15,6 +15,7 @@ class PortalTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_user_session_path
     get new_user_session_path
     assert_select "form input[type=password]"
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
   end
 
   test "autenticação individual e encerramento da sessão" do
