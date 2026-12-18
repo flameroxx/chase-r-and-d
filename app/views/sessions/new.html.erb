@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <%= csrf_meta_tags %>
+  <title>Acesso | CHASE R&amp;D</title>
+  <link rel="stylesheet" href="/portal/login.css">
+</head>
+<body>
+  <header><img src="/portal/wordmark.svg" alt="CHASE"></header>
+  <main>
+    <h1>Acesso ao portal</h1>
+    <p>Entre com o e-mail cadastrado pela CHASE para acessar os projetos da sua empresa.</p>
+    <% if alert.present? %><p class="error" role="alert"><%= alert %></p><% end %>
+    <%= form_with scope: :user, url: user_session_path, local: true do |form| %>
+      <label>E-mail <%= form.email_field :email, required: true, autocomplete: "username", maxlength: 254 %></label>
+      <label>Senha <%= form.password_field :password, required: true, autocomplete: "current-password" %></label>
+      <button type="submit">Entrar</button>
+    <% end %>
+  </main>
+</body>
+</html>

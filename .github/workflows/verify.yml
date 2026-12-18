@@ -1,0 +1,42 @@
+name: Verificar R&D
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      RAILS_ENV: test
+      CI: "true"
+      RD_LOCAL_DB_USER: root
+      RD_LOCAL_DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          bundler-cache: false
+      - name: Resolver dependências e verificar sintaxe
+        run: |
+          git ls-files -z '*.rb' '*.rake' 'bin/rails' 'config.ru' 'Gemfile' 'Rakefile' | xargs -0 -n 1 ruby -c
+          bundle install --jobs 4 --retry 2
+          bundle check
+          if git ls-files --error-unmatch Gemfile.lock >/dev/null 2>&1; then
+            git diff --exit-code -- Gemfile.lock
+          fi
+      - name: Dependências resolvidas
+        run: |
+          grep -qx '  remote: https://rubygems.org/' Gemfile.lock
+          cat Gemfile.lock
+      - name: Validar aplicação e executar testes em banco descartável
+        run: |
+          sudo systemctl start mysql
+          bin/rails db:prepare
+          bin/rails zeitwerk:check
+          bin/rails test
+          node --test test/static_contract.test.mjs

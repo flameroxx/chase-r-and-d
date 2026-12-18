@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f5f0">
+  <%= csrf_meta_tags %>
+  <title>CHASE | Desenvolvimento de produtos</title>
+  <link rel="stylesheet" href="/portal/portal.css">
+  <script type="module" src="/portal/portal.mjs"></script>
+</head>
+<body>
+  <header><div class="top">
+    <a class="brand" href="#painel"><img src="/portal/wordmark.svg" alt="CHASE" width="133" height="28"></a>
+    <span class="division">Desenvolvimento de produtos e supply</span>
+    <div id="identity"></div>
+    <%= button_to "Sair", destroy_user_session_path, method: :post %>
+  </div></header>
+  <main id="app" aria-live="polite"><p>Carregando o painel…</p></main>
+  <dialog id="modal">
+    <form id="dialogForm">
+      <div class="dialoghead">
+        <h2 id="dtitle"></h2>
+        <button type="button" class="icon" aria-label="Fechar" id="close-dialog">×</button>
+      </div>
+      <div id="dbody"></div><p id="error" role="alert"></p><div id="dactions"></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>

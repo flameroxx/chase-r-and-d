@@ -1,0 +1,16 @@
+/.github/
+/test/
+/docs/
+/script/
+/imports/
+/test-data/
+/backups/
+/drizzle/
+/.openai/
+*.zip
+*.sql
+*.dump
+*.pdf
+*.xlsx
+*.env
+*.key

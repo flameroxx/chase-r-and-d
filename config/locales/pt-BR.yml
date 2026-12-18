@@ -1,0 +1,8 @@
+pt-BR:
+  devise:
+    failure:
+      unauthenticated: "Entre para continuar."
+      invalid: "Confira o e-mail e a senha."
+      not_found_in_database: "Confira o e-mail e a senha."
+      timeout: "A sessão expirou. Entre novamente."
+      inactive: "Acesso indisponível."

@@ -1,0 +1,42 @@
+<% if ENV["DATABASE_URL"].present? || ENV["PRIMARY_DATABASE_URL"].present? %>
+<% raise "O R&D não aceita URLs genéricas de outros bancos." %>
+<% end %>
+default: &default
+  adapter: mysql2
+  encoding: utf8mb4
+  collation: utf8mb4_unicode_ci
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS", 5).to_i %>
+  host: "127.0.0.1"
+  port: <%= ENV.fetch("RD_LOCAL_DB_PORT", 3306).to_i %>
+  username: <%= ENV.fetch("RD_LOCAL_DB_USER", "chase_rd").to_json %>
+  password: <%= ENV["RD_LOCAL_DB_PASSWORD"].to_json %>
+
+development:
+  <<: *default
+  database: chase_rd_development
+
+test:
+  <<: *default
+  database: chase_rd_test
+
+<% if Rails.env.production? %>
+production:
+  <<: *default
+<% if ENV["JAWSDB_URL"].present? %>
+<% db = URI.parse(ENV.fetch("JAWSDB_URL")) %>
+<% raise "Configuração MySQL inválida" unless %w[mysql mysql2].include?(db.scheme) && db.host.present? && db.path.length > 1 && db.user.present? && db.password.present? %>
+  host: <%= db.host.to_json %>
+  port: <%= db.port || 3306 %>
+  database: <%= URI::DEFAULT_PARSER.unescape(db.path.delete_prefix("/")).to_json %>
+  username: <%= URI::DEFAULT_PARSER.unescape(db.user).to_json %>
+  password: <%= URI::DEFAULT_PARSER.unescape(db.password).to_json %>
+<% else %>
+  host: <%= ENV.fetch("RD_DB_HOST").to_json %>
+  port: <%= Integer(ENV.fetch("RD_DB_PORT", 3306)) %>
+  database: <%= ENV.fetch("RD_DB_NAME").to_json %>
+  username: <%= ENV.fetch("RD_DB_USER").to_json %>
+  password: <%= ENV.fetch("RD_DB_PASSWORD").to_json %>
+<% end %>
+  ssl_mode: verify_identity
+  sslca: <%= ENV.fetch("RD_DB_SSL_CA", "/etc/ssl/certs/ca-certificates.crt").to_json %>
+<% end %>
