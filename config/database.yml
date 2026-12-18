@@ -38,5 +38,7 @@ production:
   password: <%= ENV.fetch("RD_DB_PASSWORD").to_json %>
 <% end %>
   ssl_mode: verify_identity
-  sslca: <%= ENV.fetch("RD_DB_SSL_CA", "/etc/ssl/certs/ca-certificates.crt").to_json %>
+<% rds_east = db && db.host.end_with?(".us-east-1.rds.amazonaws.com") %>
+<% ca_file = rds_east ? Rails.root.join("config/rd-rds-us-east-1.crt").to_s : "/etc/ssl/certs/ca-certificates.crt" %>
+  sslca: <%= ENV.fetch("RD_DB_SSL_CA", ca_file).to_json %>
 <% end %>

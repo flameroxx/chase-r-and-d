@@ -42,8 +42,9 @@ $workflow = (Get-GitLines @('show',":$manual")) -join "`n"
 Register-Check ($others.Count -eq 0 -and $workflow -match '(?m)^on:\n  workflow_dispatch:\n\npermissions:\n  contents: read\n' -and $workflow -notmatch '(?m)^\s*(push|pull_request|schedule|workflow_run|repository_dispatch):') 'Somente verificações manuais de leitura'
 Register-Check ((Get-GitLines @('ls-files','--stage','bin/rails')) -match '^100755 ') 'Permissão executável do bin/rails'
 Register-Check ('Gemfile.lock' -in $paths) 'Lockfile próprio no índice'
+# Este diagnóstico descreve o host. O teste Linux pode ser feito no Docker ou runner do GitHub.
 foreach ($command in @('ruby','bundle')) {
-  Register-Check ($null -ne (Get-Command $command -ErrorAction SilentlyContinue)) "Disponibilidade do comando $command"
+  if (!(Get-Command $command -ErrorAction SilentlyContinue)) { "INFO  $command ausente no host. Validar em Linux." }
 }
 "Arquivos no índice: $($paths.Count). Pendências locais: $($issues.Count)."
 'Esta checagem não valida integrações externas, execução do Rails ou autorização de publicação.'

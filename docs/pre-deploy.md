@@ -30,7 +30,7 @@ Preparar ambientes separados com MySQL compatível com utf8mb4, transações e T
 
 `PORT` é atribuído pelo Heroku. `RD_APP_HOST` deve ser apenas o hostname autorizado do aplicativo, sem protocolo. O domínio previsto de produção é `rd.chasebrasil.com`. A infraestrutura deve proporcionar variáveis na fase de inicialização, no release e, caso necessário, no build. A presença de `DATABASE_URL` ou `PRIMARY_DATABASE_URL` interrompe o carregamento por segurança. Conferir compatibilidade com o provedor MySQL antes de escolher o plano. Dimensionar conexões somando os processos web e worker. Confirmar o certificado da autoridade MySQL e o TLS de Redis.
 
-Até ativar a fila, o Active Job executa em modo inline. Só escalar o worker após configurar RD_JOBS=sidekiq e validar o Redis dedicado com TLS. Para o MySQL, confirmar a cadeia de confiança do servidor e ajustar RD_DB_SSL_CA se exigido pelo provedor.
+Até ativar a fila, o Active Job executa em modo inline. Só escalar o worker após configurar RD_JOBS=sidekiq e validar o Redis dedicado com TLS. Para os endereços RDS da região us-east-1, o arquivo config/rd-rds-us-east-1.crt contém somente os [certificados raiz públicos da AWS](https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem). Confirmar a região e ajustar RD_DB_SSL_CA se exigido pelo provedor.
 
 O Procfile declara migrações na fase de release, Puma no processo web e Sidekiq em worker separado. O projeto usa arquivos públicos estáticos e não precisa compilar o ZIP. Não há integração automática configurada por estes arquivos.
 

@@ -33,4 +33,4 @@ A demonstração de ficha e de multa usa dados sintéticos. O simulador local ba
 
 ## Limites da revisão
 
-A presença das mesmas funções e regras declaradas não demonstra equivalência em execução. A autenticação e parte da navegação mudaram. Falta confirmar o comportamento em navegador, a execução do Rails, as migrações e a integração com os serviços dedicados. A limitação de tentativas de login atual é por processo. Antes de escalar, usar um contador compartilhado e testar o bloqueio entre processos.
+A presença das mesmas funções e regras declaradas não demonstra equivalência em execução. A autenticação e parte da navegação mudaram. A suíte Rails e as migrações passaram em MySQL 8.4 isolado. Falta confirmar o comportamento em navegador e a integração com os serviços dedicados. A limitação de tentativas de login atual é por processo. Antes de escalar, usar um contador compartilhado e testar o bloqueio entre processos.

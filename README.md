@@ -21,7 +21,7 @@ node --test --test-reporter=spec test/static_contract.test.mjs
 .\script\preflight.ps1
 ```
 
-O auditor compara declarações, ativos e identificadores em memória. Não executa JavaScript nem SQL do pacote. O pré-deploy verifica arquivos locais e retorna uma pendência enquanto faltar o lockfile ou o ambiente de execução. Nenhum desses comandos provisiona infraestrutura.
+O auditor compara declarações, ativos e identificadores em memória. Não executa JavaScript nem SQL do pacote. O pré-deploy verifica o índice Git e sinaliza ferramentas ausentes no host. Valide o Rails em Linux antes da publicação. Nenhum desses comandos provisiona infraestrutura.
 
 ## Validação funcional futura
 

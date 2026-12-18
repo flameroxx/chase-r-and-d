@@ -20,6 +20,7 @@ module ChaseRd
     config.i18n.default_locale = :"pt-BR"
     config.i18n.fallbacks = [:en]
     config.active_storage.draw_routes = false
+    config.active_storage.variant_processor = :disabled
     config.session_store :cookie_store, key: "_chase_rd_session", httponly: true,
       same_site: :lax, secure: Rails.env.production?, expire_after: 8.hours
     config.filter_parameters += %i[password token secret email value notes data photos name]
