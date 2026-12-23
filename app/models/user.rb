@@ -4,6 +4,16 @@ class User < ApplicationRecord
   validates :supplier, presence: true, unless: :admin?
   validates :supplier, absence: true, if: :admin?
   validate :password_bytes
+  validates :manager, exclusion: { in: [true] }, unless: :admin?
+  validates :display_name, length: { maximum: 100 }
+
+  def manages_accounts?
+    admin? && enabled? && manager?
+  end
+
+  def authenticatable_salt
+    "#{super}:#{lock_version}"
+  end
 
   def active_for_authentication?
     super && enabled?
