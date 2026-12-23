@@ -6,12 +6,12 @@ module Portal
 
     def panel
       suppliers = @user.admin? ? Supplier.order(:name) : [@user.supplier]
-      contacts = @user.admin? ? User.where(admin: false).includes(:supplier).order(:email) : []
+      contacts = @user.manages_accounts? ? User.where(admin: false).includes(:supplier).order(:email) : []
       products = @user.visible_products.includes(:supplier, :purchase_order).order(created_at: :desc)
       current = latest_by_owner(Product, products.map(&:id), Fields::SUMMARY)
       shared = latest_by_owner(PurchaseOrder, products.map(&:purchase_order_id), Fields::ORDER_DATES)
       {
-        admin: @user.admin?, email: @user.email,
+        manager: @user.manages_accounts?, admin: @user.admin?, email: @user.email,
         suppliers: suppliers.map do |supplier|
           { id: supplier.public_id, name: supplier.name, version: supplier.lock_version, pilot_days: supplier.pilot_days,
             contract_workflow: supplier.contract_workflow, can_read_drops: @user.admin? || supplier.drops.exists? }
