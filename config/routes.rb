@@ -5,6 +5,8 @@ Rails.application.routes.draw do
     controllers: { sessions: "sessions" }
   root "portal#index"
   namespace :api, defaults: { format: :json } do
+    get "accounts", to: "accounts#index"
+    post "accounts", to: "accounts#save"
     get "portal", to: "portal#show"
     post "suppliers", to: "suppliers#create"
     post "suppliers/:id/rules", to: "suppliers#rules"

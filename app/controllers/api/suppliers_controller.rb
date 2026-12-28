@@ -15,6 +15,7 @@ module Api
     end
 
     def create
+      Portal::Error.forbidden! unless current_user.manages_accounts?
       name = Portal::Launch.text(json_body, "name", 120)
       email = Portal::Launch.text(json_body, "email", 254).downcase
       password = json_body["password"]

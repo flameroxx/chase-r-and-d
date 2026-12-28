@@ -15,7 +15,7 @@ function purchasePenalty(models,number,total,today){
  if(!models.length)missing.push('Vincule as fichas dos modelos ao número do pedido.');
  for(const p of models){
   if(p.status==='Cancelado')continue;
-  const name=p.name||p.setPiece||'Modelo sem nome';
+  const name=p.finalName||p.name||p.setPiece||'Modelo sem nome';
   const due=p.revisedDelivery||p.delivery||(p.paymentDate&&workDate(p.paymentDate,60));
   const base=modelContractCents(p,number);
   knownBase+=base??0;
@@ -233,8 +233,10 @@ function bindLaunchFields(form,cancelled=false){
   const check=row.querySelector('input[type=checkbox]');
   const badge=row.querySelector('.step-alert');
   function refresh(){
+   const historical=form.id==='product-launch-form'&&['purchase','photo'].includes(dateInput.name)
+    &&legacyGap(detailSchedule(),{actual:dateInput.name==='purchase'?'sentOn':'photoReceived',effective:dateInput.value});
    const delay=cancelled||check.checked?0:scheduleDelay({}, {effective:dateInput.value},currentDay());
-   badge.innerHTML=deadlineBadge(delay);
+   badge.innerHTML=historical&&delay?'Sem registro de data':deadlineBadge(delay);
   }
   dateInput.addEventListener('input',refresh);
   check.addEventListener('change',refresh);
@@ -310,7 +312,7 @@ async function api(path,opts={}){
 const post=(path,data,headers={})=>api(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 const supplier=id=>state.suppliers.find(s=>s.id===id)?.name||'';
 const canReadDrops=()=>state.admin||state.suppliers.some(s=>s.can_read_drops);
-const nav=(key)=>'<nav aria-label="Menu principal"><a href="#painel" class="'+(key==='panel'?'active':'')+'">Produtos</a>'+(canReadDrops()?'<a href="#colecoes" class="'+(key==='drops'?'active':'')+'">Coleções (Drops)</a>':'')+(state.admin?'<a href="#fornecedores" class="'+(key==='supplier'?'active':'')+'">Fornecedores</a><a href="#pagamentos" class="'+(key==='payments'?'active':'')+'">Pagamentos</a>':'')+'</nav>';
+const nav=(key)=>'<nav aria-label="Menu principal"><a href="#painel" class="'+(key==='panel'?'active':'')+'">Produtos</a>'+(canReadDrops()?'<a href="#colecoes" class="'+(key==='drops'?'active':'')+'">Coleções (Drops)</a>':'')+(state.admin?'<a href="#fornecedores" class="'+(key==='supplier'?'active':'')+'">Fornecedores</a><a href="#pagamentos" class="'+(key==='payments'?'active':'')+'">Pagamentos</a>':'')+(state.manager?'<a href="#acessos" class="'+(key==='access'?'active':'')+'">Acessos</a>':'')+'</nav>';
 const sample=()=>({id:'exemplo',supplier_id:'',revisions:[['cost',2,'20.00'],['cost',1,'15.00'],['name',1,'Modelo de exemplo'],['status',1,stages[0]]].map(([field,version,value])=>({field,version,value,author:'Exemplo',updated:'2030-01-01T12:00:00Z'}))});
 function yearFilterOptions(){
  const years=[...new Set(state.products.map(p=>p.developmentYear).filter(Boolean))].sort().reverse();
@@ -368,7 +370,7 @@ function developmentPlan(p){
  return {type,rounds,steps,expected,launch,photo,sent};
 }
 function detailSchedule(){
- const p={supplier_id:detail.supplier_id};
+ const p={supplier_id:detail.supplier_id,orderNumber:history('orderNumber')[0]?.value};
  for(const key of [...groups.Cronograma,'collection','launch','status','pilotCount','developmentType'])p[key]=history(key)[0]?.value||'';
  return p;
 }
@@ -377,7 +379,15 @@ function deadlineBadge(days,completed=false){
  const label=completed?'Concluído com atraso':'Prazo vencido';
  return '<span class="schedule-late">'+label+' · '+days+(days===1?' dia útil':' dias úteis')+'</span>';
 }
+function hasHistoricalOrder(p){
+ return Boolean(p.orderNumber||p.status==='Pedido Colocado'||p.sentOn||p.contractDate||p.paymentDate||p.finalReceived);
+}
+function legacyGap(p,stage){
+ return hasHistoricalOrder(p)&&!p[stage.actual]&&stage.effective&&stage.effective<'2026-12-21'
+  &&stage.actual!=='finalReceived'&&stage.actual!=='launchedOn';
+}
 function scheduleDelay(p,stage,today){
+ if(p.status==='Cancelado'||legacyGap(p,stage))return 0;
  const end=p[stage.actual]||today;
  if(!stage.effective||end<=stage.effective||(!p[stage.actual]&&p.status==='Cancelado'))return 0;
  const days=(Date.parse(end)-Date.parse(stage.effective))/86400000;
@@ -394,6 +404,15 @@ function scheduleOverview(p){
   if(p[stage.actual])completed++;
   else open++;
  }
+ if(p.launchPlan&&p.status!=='Cancelado'){
+  const plan=JSON.parse(p.launchPlan);
+  for(const [key,effective] of Object.entries(plan.dates||{})){
+   if(!effective||plan.completed?.[key])continue;
+   const actual=key==='purchase'?'sentOn':key==='photo'?'photoReceived':'';
+   if(actual&&legacyGap(p,{actual,effective}))continue;
+   if(scheduleDelay({},{effective},today))open++;
+  }
+ }
  return {open,completed};
 }
 function schedulePanelAlert(p){
@@ -407,9 +426,9 @@ function scheduleSection(demo){
  const controls=control('developmentType','Linha',plan.type)+control('pilotCount','Pilotos',plan.rounds);
  const rows=plan.steps.map(stage=>{
   const delay=scheduleDelay(p,stage,today);
-  const late=deadlineBadge(delay,!!p[stage.actual]);
+  const late=legacyGap(p,stage)?'<span style="padding:4px 8px;background:#f0f1ed;color:#50574b;font-size:12px;border-radius:4px">Sem registro de data</span>':deadlineBadge(delay,!!p[stage.actual]);
   const recorded=p[stage.plan];
-  const recordedLate=recorded&&recorded!==stage.effective&&!p[stage.actual]&&stage.actual!=='finalReceived'
+  const recordedLate=!legacyGap(p,stage)&&recorded&&recorded!==stage.effective&&!p[stage.actual]&&stage.actual!=='finalReceived'
    ?deadlineBadge(scheduleDelay(p,{...stage,effective:recorded},today)):'';
   const due=stage.effective?date(stage.effective):'—';
   const forecast='<div class="plan-forecast"><small>'+(stage.effective!==stage.due?'Prazo revisado':'Previsão')+'</small><strong>'+esc(due)+'</strong><span>'+stage.rule+'</span></div>';
@@ -420,9 +439,10 @@ function scheduleSection(demo){
  return '<div class="sectionhead"><h2>Cronograma de Desenvolvimento</h2></div><div class="plan-bar">'+controls+'<span>Segunda a sexta · Datas realizadas recalculam as próximas previsões.</span></div><div class="schedule">'+rows.join('')+'</div>';
 }
 
-function observations(missing=[]){
+function observations(missing=[],product={}){
+ if(product.status==='Cancelado')return '<span class="meta">'+esc(product.notes||'Cancelado')+'</span>';
  const names={finalName:'Nome Final do Produto',productLevels:'Nível do produto',levelScore:'Nível (1–5)',cost:'Preço de custo',moq:'MOQ'};
- const groups=[['CHASE',['finalName','productLevels','levelScore']],['Fornecedor',['cost','moq']]];
+ const groups=[['João',['finalName','productLevels','levelScore']],['Fornecedor',['cost','moq']]];
  const items=groups.map(([owner,keys])=>{
   const fields=keys.filter(k=>missing.includes(k)).map(k=>names[k]);
   return fields.length?'<span class="pending-item"><b>Aguardando informações '+owner+'</b><small>'+fields.join(' · ')+'</small></span>':'';
@@ -434,8 +454,8 @@ function genderSelect(name,value){
 }
 
 function productRow(p){
- const title=p.name?'<strong>'+esc(p.name)+'</strong>':'<span class="meta">'+esc(p.setName?p.setPiece:'')+'</span>';
- return '<button class="prod" data-open="'+esc(p.id)+'"><span>'+title+schedulePanelAlert(p)+'</span><span>'+esc(p.gender||'A definir')+'</span>'+listSketch(p)+'<span>'+esc(supplier(p.supplier_id))+'</span><span class="badge">'+esc(p.status)+'</span><span>'+esc(date(p.launch)||'A definir')+'</span><span>'+esc(p.developmentYear||'A definir')+'</span><span>'+observations(p.pendingFields)+'</span></button>';
+ const title=(p.finalName||p.name)?'<strong>'+esc(p.finalName||p.name)+'</strong>':'<span class="meta">'+esc(p.setName?p.setPiece:'')+'</span>';
+ return '<button class="prod" data-open="'+esc(p.id)+'"><span>'+title+schedulePanelAlert(p)+'</span><span>'+esc(p.gender||'A definir')+'</span>'+listSketch(p)+'<span>'+esc(supplier(p.supplier_id))+'</span><span class="badge">'+esc(p.status)+'</span><span>'+esc(date(p.launch)||'A definir')+'</span><span>'+esc(p.developmentYear||'A definir')+'</span><span>'+observations(p.pendingFields,p)+'</span></button>';
 }
 function groupedRows(rows){
  const bySet=new Map(),individuals=[];
@@ -451,14 +471,14 @@ function groupedRows(rows){
   const p=parts[0],stages=new Map();
   for(const member of parts)stages.set(member.status,(stages.get(member.status)||0)+1);
   const summary=[...stages].map(([status,n])=>n+' '+esc(status)).join(' · ');
-  result.push('<details class="set-group"><summary><strong>'+esc(p.setName)+'</strong> · '+parts.length+' '+(parts.length===1?'peça':'peças')+'<span class="meta">'+summary+'</span>'+(parts.some(p=>scheduleOverview(p).open)?'<span class="schedule-late group-alert">⚠ Prazo vencido</span>':'')+'</summary>'+parts.map(productRow).join('')+'</details>');
+  result.push('<details class="set-group"'+(filters.overdue?' open':'')+'><summary><strong>'+esc(p.setName)+'</strong> · '+parts.length+' '+(parts.length===1?'peça':'peças')+'<span class="meta">'+summary+'</span>'+(parts.some(p=>scheduleOverview(p).open)?'<span class="schedule-late group-alert">⚠ Prazo vencido</span>':'')+'</summary>'+parts.map(productRow).join('')+'</details>');
  }
  return result.join('')+individuals.map(productRow).join('');
 }
 function setLinks(){
  const name=history('setName')[0]?.value;if(!name)return '';
  const others=state.products.filter(p=>p.id!==detail.id&&p.supplier_id===detail.supplier_id&&setKey(p.setName)===setKey(name));
- return '<div class="set-links"><b>'+esc(name)+'</b>'+others.map(p=>'<a href="#produto/'+encodeURIComponent(p.id)+'">'+esc(p.name||p.setPiece||'Ver peça')+'</a>').join('')+'</div>';
+ return '<div class="set-links"><b>'+esc(name)+'</b>'+others.map(p=>'<a href="#produto/'+encodeURIComponent(p.id)+'">'+esc(p.finalName||p.name||p.setPiece||'Ver peça')+'</a>').join('')+'</div>';
 }
 function supplierNavigation(){
  const choices=state.admin?[{id:'',name:'Todos'},...state.suppliers]:state.suppliers;
@@ -466,10 +486,19 @@ function supplierNavigation(){
 }
 function panel(){
  if(!state.admin)filters.supplier=state.suppliers[0]?.id||'';
- const scopedProducts=state.products.map(p=>({...p,launch:developmentPlan(p).launch})).filter(p=>!filters.supplier||p.supplier_id===filters.supplier);
- app.innerHTML=nav('panel')+'<section class="hero"><div><small>Gestão de produto</small><h1>R&amp;D - Lista de Desenvolvimento Chase</h1><p>Acompanhe as peças da abertura da ficha até o lançamento.</p></div>'+(state.admin?btn('＋ Abrir ficha','new','primary'):'')+'</section>'+supplierNavigation()+'<div class="metrics">'+stages.slice(0,3).map(stage=>[stage,scopedProducts.filter(p=>p.status===stage).length]).map(([l,n])=>'<div class="metric">'+l+'<b>'+n+'</b></div>').join('')+'</div><div class="sectionhead"><h2>Produtos</h2>'+(state.admin?'<a class="textlink sub" href="#simulacao-multa">Ver simulação de multa</a>':'')+'<a class="textlink sub" href="#exemplo">Ver ficha de exemplo</a></div><div class="filters"><input id="search" aria-label="Buscar produto ou coleção" placeholder="Buscar produto ou coleção" value="'+esc(filters.q)+'"><select id="ft" aria-label="Etapa">'+options([['','Todas as etapas'],...stages.map(s=>[s,s])],filters.stage)+'</select><input type="month" id="fm" aria-label="Mês de lançamento" value="'+esc(filters.month)+'"><select id="fy" aria-label="Ano Desenvolvimento">'+yearFilterOptions()+'</select></div><div id="list"></div>';
- function list(){const q=filters.q.toLocaleLowerCase('pt-BR');const rows=scopedProducts.filter(p=>(!q||[p.name,p.collection,p.setName].some(v=>v?.toLocaleLowerCase('pt-BR').includes(q)))&&(!filters.stage||p.status===filters.stage)&&(!filters.month||p.launch?.startsWith(filters.month))&&(!filters.year||(p.developmentYear||'missing')===filters.year));
+ const scopedProducts=state.products.filter(p=>!filters.supplier||p.supplier_id===filters.supplier);
+ const overdueIds=new Set(scopedProducts.filter(p=>scheduleOverview(p).open>0).map(p=>p.id));
+ app.innerHTML=nav('panel')+'<section class="hero rd-banner"><div><small>R&amp;D · Gestão de produto</small><h1>Lista de Desenvolvimento Chase</h1><p>Acompanhe as peças da abertura da ficha até o lançamento.</p></div>'+(state.admin?btn('＋ Abrir ficha','new','primary'):'')+'</section>'+supplierNavigation()+'<div class="metrics">'+stages.slice(0,3).map(stage=>[stage,scopedProducts.filter(p=>p.status===stage).length]).map(([l,n])=>'<div class="metric">'+l+'<b>'+n+'</b></div>').join('')+'</div><div class="sectionhead"><h2>Produtos</h2>'+(state.admin?'<a class="textlink sub" href="#simulacao-multa">Ver simulação de multa</a>':'')+'<a class="textlink sub" href="#exemplo">Ver ficha de exemplo</a></div><div class="filters"><input id="search" aria-label="Buscar produto ou coleção" placeholder="Buscar produto ou coleção" value="'+esc(filters.q)+'"><select id="ft" aria-label="Etapa">'+options([['','Todas as etapas'],...stages.map(s=>[s,s])],filters.stage)+'</select><input type="month" id="fm" aria-label="Mês de lançamento" value="'+esc(filters.month)+'"><select id="fy" aria-label="Ano Desenvolvimento">'+yearFilterOptions()+'</select><button type="button" id="overdue-only" aria-pressed="'+Boolean(filters.overdue)+'" style="display:flex;align-items:center;gap:8px;border:1px solid #e2b3ab;border-radius:7px;padding:10px 14px;font-weight:600">Prazos vencidos <span id="overdue-count"></span></button></div><div id="list"></div>';
+ function list(){const q=filters.q.toLocaleLowerCase('pt-BR');const matching=scopedProducts.map(p=>({...p,launch:developmentPlan(p).launch})).filter(p=>(!q||[p.finalName,p.name,p.collection,p.setName].some(v=>v?.toLocaleLowerCase('pt-BR').includes(q)))&&(!filters.stage||p.status===filters.stage)&&(!filters.month||p.launch?.startsWith(filters.month))&&(!filters.year||(p.developmentYear||'missing')===filters.year));
+ const lateRows=matching.filter(p=>overdueIds.has(p.id));
+ const rows=filters.overdue?lateRows:matching;
+ const toggle=$('overdue-only');
+ toggle.setAttribute('aria-pressed',String(Boolean(filters.overdue)));
+ toggle.style.background=filters.overdue?'#a41f18':'#fff3f1';
+ toggle.style.color=filters.overdue?'white':'#982525';
+ $('overdue-count').textContent='('+lateRows.length+')';
  $('list').innerHTML=rows.length?'<div class="sheet product-list"><div class="prod head"><span>Produto</span><span>Gênero</span><span>Croqui</span><span>Fornecedor</span><span>Etapa</span><span>Lançamento</span><span>Ano Desenvolvimento</span><span>Observações</span></div>'+groupedRows(rows)+'</div>':'<div class="empty"><h3>'+(state.products.length?'Nenhum produto corresponde aos filtros':'Nenhuma ficha aberta')+'</h3><p>'+(state.products.length?'Ajuste a busca ou os filtros.':state.admin?'Abra a primeira ficha para começar o acompanhamento.':'As fichas atribuídas pela CHASE aparecerão aqui.')+'</p></div>';}
+ $('overdue-only').onclick=()=>{filters.overdue=!filters.overdue;list();};
  for(const [el,key] of [['search','q'],['ft','stage'],['fm','month'],['fy','year']])$(el).oninput=e=>{filters[key]=e.target.value;list()};list();
 }
 function editRules(id){
@@ -487,7 +516,50 @@ document.addEventListener('click',e=>{
  if(button)editRules(button.dataset.supplierRules);
 });
 
-function suppliers(){app.innerHTML=nav('supplier')+'<section class="hero"><div><small>Acesso ao portal</small><h1>Fornecedores</h1><p>Cada contato acessa apenas as fichas do próprio fornecedor.</p></div>'+btn('＋ Vincular contato','supplier','primary')+'</section><div class="sectionhead"><h2>Fornecedores cadastrados</h2></div>'+(state.suppliers.length?'<div class="sheet">'+state.suppliers.map(s=>'<div class="contact"><strong>'+esc(s.name)+'</strong><span><button type="button" class="textlink" data-supplier-rules="'+esc(s.id)+'">Regras</button> · <span class="meta">'+state.contacts.filter(c=>c.supplier_id===s.id).map(c=>esc(c.email)).join(' · ')+'</span></span></div>').join('')+'</div>':'<div class="empty">Nenhum fornecedor cadastrado.</div>');}
+async function accessView(message=''){
+ if(!state.manager)return panel();
+ const token=routeEpoch,users=await api("accounts");if(token!==routeEpoch)return;const profile=u=>u.supplier_id?supplier(u.supplier_id):u.manager?'Gerenciador':'Equipe CHASE';
+ app.innerHTML=nav('access')+'<section class="hero accessHero"><div><small>ADMINISTRAÇÃO</small><h1>Acessos</h1><p>Gerencie as contas da equipe CHASE e dos fornecedores.</p></div><button class="primary" id="addAccount">＋ Novo acesso</button></section><div class="accessTools"><input id="findAccount" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar contas"><select id="accountGroup" aria-label="Filtrar contas"><option value="">Todos os acessos</option><option value="team">Equipe CHASE</option><option value="manager">Gerenciadores</option><option value="supplier">Fornecedores</option><option value="blocked">Desativados</option></select></div><div id="accounts" class="sheet"></div><p class="meta" role="status">'+esc(message||'Somente gerenciadores podem criar e alterar acessos.')+'</p>';
+ function list(){
+ const q=$('findAccount').value.toLowerCase().trim(),g=$('accountGroup').value;
+ $('accounts').innerHTML=users.map((u,i)=>{
+ if(![u.email,u.name,profile(u)].join(' ').toLowerCase().includes(q)||g&&!({team:!u.supplier_id,manager:u.manager,supplier:u.supplier_id,blocked:u.blocked})[g])return '';
+ const own=u.own;
+ return '<div class="acct"><div><strong>'+esc(u.name||profile(u))+(own?' · Você':'')+'</strong><div class="meta">'+esc(u.email)+'</div></div><span>'+esc(u.supplier_id?'Fornecedor · '+profile(u):profile(u))+'</span><span class="pill '+(u.blocked?'off':'')+'">'+(u.blocked?'Desativado':'Ativo')+'</span><div>'+(!own?'<button data-edit="'+i+'">Editar</button> ':'')+'<button data-pass="'+i+'">Alterar senha</button></div></div>'
+ }).join('')||'<p style="padding:20px">Nenhum acesso encontrado.</p>';
+ }
+ $('findAccount').oninput=$('accountGroup').onchange=list;list();
+ $('addAccount').onclick=()=>accountDialog();
+ $('accounts').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const reset=b.dataset.pass!==undefined;accountDialog(users[b.dataset.pass??b.dataset.edit],reset);
+ };
+}
+function accountDialog(user,reset=false){
+ if(!state.manager)return;
+ const u=user||{},role=u.supplier_id?'supplier':u.manager?'manager':'team';
+ const password='<p class="meta">Use uma senha individual de pelo menos 12 caracteres.</p><label>Nova senha<input type="password" autocomplete="new-password" name="secret" required minlength="12"></label><label>Confirmar senha<input type="password" autocomplete="new-password" name="repeat" required minlength="12"></label>';
+ const body=reset?'<strong>'+esc(u.email)+'</strong>'+password:
+ '<label>Nome<input name="person" maxlength="100" value="'+esc(u.name||'')+'"></label><label>E-mail<input type="email" name="email" required value="'+esc(u.email||'')+'"></label><label>Perfil<select id="accessRole" name="profile">'+options([['team','Equipe CHASE'],['manager','Gerenciador'],['supplier','Fornecedor']],role)+'</select></label><p id="roleHelp" class="meta"></p><label id="accessCompany">Fornecedor<select name="company" id="company">'+options([['','Selecione'],...state.suppliers.map(s=>[s.id,s.name])],u.supplier_id)+'</select></label>'+(user?'<label>Situação<select name="status">'+options([['on','Ativo'],['off','Desativado']],u.blocked?'off':'on')+'</select></label>':password);
+ dialog(reset?'Alterar senha':user?'Editar acesso':'Novo acesso',body,async b=>{
+ if(!state.manager)throw Error('Acesso restrito.');
+ if(!user||reset){
+ if(!b.secret||b.secret.length<12||b.secret!==b.repeat)throw Error('Confira a senha e a confirmação.');
+ }
+ const key=user?{id:u.id,version:u.version}:{};
+ const body=reset?{...key,action_type:'password',password:b.secret}:
+ {...key,person:b.person,email:b.email,profile:b.profile,company:b.company,status:b.status||'on',...(!user?{password:b.secret}:{})};
+ await post('accounts',body);
+ $('dbody').replaceChildren();
+ await accessView(reset?'Senha atualizada.':user?'Acesso atualizado.':'Acesso criado.');
+ },reset?'Alterar senha':user?'Salvar alterações':'Criar acesso');
+ if(!reset){
+ const sync=()=>{const r=$('accessRole').value;$('accessCompany').style.display=r==='supplier'?'block':'none';$('company').required=r==='supplier';$('roleHelp').textContent=({team:'Todos os produtos, coleções, fornecedores e pagamentos. Sem gestão de usuários.',manager:'Todo o portal, incluindo senhas e permissão para nomear outros gerenciadores.',supplier:'Somente os projetos do fornecedor selecionado e as coleções liberadas.'})[r]};
+ $('accessRole').onchange=sync;sync();
+ }
+}
+
+function suppliers(){app.innerHTML=nav('supplier')+'<section class="hero"><div><small>Acesso ao portal</small><h1>Fornecedores</h1><p>Cada contato acessa apenas as fichas do próprio fornecedor.</p></div>'+(state.manager?btn('＋ Vincular contato','supplier','primary'):'')+'</section><div class="sectionhead"><h2>Fornecedores cadastrados</h2></div>'+(state.suppliers.length?'<div class="sheet">'+state.suppliers.map(s=>'<div class="contact"><strong>'+esc(s.name)+'</strong><span><button type="button" class="textlink" data-supplier-rules="'+esc(s.id)+'">Regras</button> · <span class="meta">'+state.contacts.filter(c=>c.supplier_id===s.id).map(c=>esc(c.email)).join(' · ')+'</span></span></div>').join('')+'</div>':'<div class="empty">Nenhum fornecedor cadastrado.</div>');}
 const history=k=>detail.revisions.filter(r=>r.field===k).sort((a,b)=>b.version-a.version);
 const colorPalette=new Map([
  ['sand','#d4c4ab'],['raw','#e1d6c2'],['natural','#e8dfcb'],['chocolate','#65483b'],
@@ -654,7 +726,7 @@ function fittingCard(demo){
 function newFitting(){
  const id=detail.id,version=history('fitting')[0]?.version||0;
  const field=(title,k,value='')=>label(title,'<input name="'+k+'" maxlength="3000" value="'+esc(value)+'">');
- const form=label('Descrição','<input name="description" required maxlength="3000" value="'+esc(history('name')[0]?.value||'')+'">')+label('F ou M','<select name="fit">'+options([['','Selecione'],['F','Feminino'],['M','Masculino']],'')+'</select>')+field('Fábrica','factory',supplier(detail.supplier_id))+label('Data da prova','<input type="date" name="date">')+field('Vídeo de prova enviado para','videoTo')+label('Observações e ajustes','<textarea name="notes" maxlength="3000"></textarea>')+label('Fotos da prova','<input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple><small>JPG, PNG ou WebP · até 8 MB por foto</small>');
+ const form=label('Descrição','<input name="description" required maxlength="3000" value="'+esc(currentProductName()||'')+'">')+label('F ou M','<select name="fit">'+options([['','Selecione'],['F','Feminino'],['M','Masculino']],'')+'</select>')+field('Fábrica','factory',supplier(detail.supplier_id))+label('Data da prova','<input type="date" name="date">')+field('Vídeo de prova enviado para','videoTo')+label('Observações e ajustes','<textarea name="notes" maxlength="3000"></textarea>')+label('Fotos da prova','<input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple><small>JPG, PNG ou WebP · até 8 MB por foto</small>');
  const status=label('Status da prova','<select name="status">'+options([['','Selecione o status'],...fittingStatuses.map(s=>[s,s])],'')+'</select>');
  dialog('Registrar prova',status+form,async()=>{
   const body=new FormData($('dialogForm'));readFitting(body);
@@ -662,27 +734,28 @@ function newFitting(){
   detail=await api('products/'+id);ficha();notify('Prova registrada.');
  },'Salvar prova');
 }
-const fieldOwners={finalName:'CHASE',cost:'Fornecedor',moq:'Fornecedor'};
+const fieldOwners={finalName:'João',cost:'Fornecedor',moq:'Fornecedor'};
 function ownerBadge(owner){
  if(!owner)return '';
  return '<span class="owner-badge '+(owner==='CHASE'?'owner-team':'owner-supplier')+'" title="Responsável pela ação"><i class="owner-icon" aria-hidden="true"></i><span>'+esc(owner)+'</span></span>';
 }
+function currentProductName(){return history('finalName')[0]?.value||history('name')[0]?.value||'';}
 function fieldCard(k,demo,pricing=false){
  if(k==='fitting')return fittingCard(demo);
- const rows=history(k),latest=rows[0],open=expanded.has(k),editable=!demo&&(state.admin||!protectedFields.includes(k));
+ const rows=history(k),latest=k==='name'?{value:currentProductName()}:rows[0],open=expanded.has(k),editable=!demo&&(state.admin||!protectedFields.includes(k));
  return '<article class="card '+k+'" data-pricing="'+pricing+'"><button type="button" class="field" data-field="'+k+'" aria-expanded="'+open+'"><span><span class="owner-title"><span class="label">'+esc(pricing&&k==='cost'?'Cost Price (preço de custo)':labels[k])+'</span>'+ownerBadge(fieldOwners[k])+'</span><strong class="value">'+(latest?.value?fieldValueHTML(k,latest.value):'')+'</strong>'+(pricing?pricingOrigin(k):'')+'</span><span class="glyph" aria-hidden="true">'+(open?'−':'+')+'</span></button>'+(open?'<div class="history"><b class="sub">Histórico do campo</b>'+(rows.length?rows.map(r=>revisionLine(k,r)).join(''):'<p class="muted">Nenhum registro.</p>')+(editable?'<div class="actions">'+btn(fileFields.includes(k)?'Enviar arquivo':'Atualizar campo','edit-'+k)+'</div>':'')+'</div>':'')+'</article>';
 }
 function sketchURL(r,id=detail.id){return '/api/products/'+encodeURIComponent(id)+'/file/sketch/'+r.version+'?preview=1';}
 function sketchHeader(demo){
  const r=history('sketch')[0],src=r?sketchURL(r):'';
  const upload=state.admin&&!demo;
- return '<div class="sketch-box">'+(src?'<button type="button" data-act="zoom-sketch" class="sketch-thumb" aria-label="Ampliar croqui"><img src="'+esc(src)+'" alt="Croqui de '+esc(history('name')[0]?.value)+'"></button>':upload?btn('＋ Adicionar croqui','edit-sketch','sketch-empty'):'<span class="sketch-empty">Croqui a incluir</span>')+'</div>';
+ return '<div class="sketch-box">'+(src?'<button type="button" data-act="zoom-sketch" class="sketch-thumb" aria-label="Ampliar croqui"><img src="'+esc(src)+'" alt="Croqui de '+esc(currentProductName())+'"></button>':upload?btn('＋ Adicionar croqui','edit-sketch','sketch-empty'):'<span class="sketch-empty">Croqui a incluir</span>')+'</div>';
 }
-function zoomSketch(){const r=history('sketch')[0];if(!r)return;dialog('Croqui do produto','<img class="sketch-zoom" src="'+esc(sketchURL(r))+'" alt="'+esc(history('name')[0]?.value)+'">',async()=>{});$('dactions').innerHTML=btn('Fechar','close');}
-function ficha(){const demo=detail.id==='exemplo';app.innerHTML=nav('panel')+'<a href="#painel" class="back">‹ Voltar para produtos</a><section class="hero product-hero"><div class="product-heading">'+sketchHeader(demo)+'<div><small>'+esc(demo?'Ficha de exemplo':supplier(detail.supplier_id))+'</small><h1>'+esc(history('name')[0]?.value)+'</h1></div></div>'+(state.admin&&!demo?'<button type="button" class="badge" data-act="edit-status" aria-label="Alterar etapa: '+esc(history('status')[0]?.value)+'">'+esc(history('status')[0]?.value)+' ▾</button>':'<span class="badge">'+esc(history('status')[0]?.value)+'</span>')+'</section>'+setLinks()+'<section class="product-observations"><h2>Observações</h2>'+observations(detail.pendingFields||currentInfo(detail.revisions,detail.sourceFields))+'</section>'+'<p class="panelnote">'+(demo?'Dados ilustrativos. ':'')+'Clique no valor de um campo para consultar suas versões.</p>'+Object.entries(groups).map(([g,keys])=>g==='Cronograma'?'<section class="development-block">'+scheduleSection(demo):g==='Precificação'?priceSection(demo):g==='Pedido'?orderSection(demo)+'</section>'+productLaunchForm(demo):'<div class="sectionhead"><h2>'+g+'</h2></div><div class="grid">'+keys.map(k=>fieldCard(k,demo,g==='Precificação')).join('')+'</div>').join('')+'<div class="sectionhead"><h2>Histórico completo</h2></div><div class="sheet timeline">'+detail.revisions.map(r=>revisionLine(r.field,r,true)).join('')+'</div>';bindProductLaunch(demo);}
+function zoomSketch(){const r=history('sketch')[0];if(!r)return;dialog('Croqui do produto','<img class="sketch-zoom" src="'+esc(sketchURL(r))+'" alt="'+esc(currentProductName())+'">',async()=>{});$('dactions').innerHTML=btn('Fechar','close');}
+function ficha(){const demo=detail.id==='exemplo';app.innerHTML=nav('panel')+'<a href="#painel" class="back">‹ Voltar para produtos</a><section class="hero product-hero"><div class="product-heading">'+sketchHeader(demo)+'<div><small>'+esc(demo?'Ficha de exemplo':supplier(detail.supplier_id))+'</small><h1>'+esc(currentProductName())+'</h1></div></div>'+(state.admin&&!demo?'<button type="button" class="badge" data-act="edit-status" aria-label="Alterar etapa: '+esc(history('status')[0]?.value)+'">'+esc(history('status')[0]?.value)+' ▾</button>':'<span class="badge">'+esc(history('status')[0]?.value)+'</span>')+'</section>'+setLinks()+'<section class="product-observations"><h2>Observações</h2>'+observations(detail.pendingFields||currentInfo(detail.revisions,detail.sourceFields),{status:history('status')[0]?.value,notes:history('notes')[0]?.value})+'</section>'+'<p class="panelnote">'+(demo?'Dados ilustrativos. ':'')+'Clique no valor de um campo para consultar suas versões.</p>'+Object.entries(groups).map(([g,keys])=>g==='Cronograma'?'<section class="development-block">'+scheduleSection(demo):g==='Precificação'?priceSection(demo):g==='Pedido'?orderSection(demo)+'</section>'+productLaunchForm(demo):'<div class="sectionhead"><h2>'+g+'</h2></div><div class="grid">'+keys.map(k=>fieldCard(k,demo,g==='Precificação')).join('')+'</div>').join('')+'<div class="sectionhead"><h2>Histórico completo</h2></div><div class="sheet timeline">'+detail.revisions.map(r=>revisionLine(r.field,r,true)).join('')+'</div>';bindProductLaunch(demo);}
 const label=(title,input)=>'<label class="form">'+title+input+'</label>';
 function dialog(title,body,save,action='Salvar'){saveDialog=save;$('dtitle').textContent=title;$('dbody').innerHTML=body;$('error').textContent='';$('dactions').innerHTML=btn('Cancelar','close')+'<button class="primary">'+action+'</button>';if(!modal.open)modal.showModal();}
-function supplierDialog(after){dialog('Vincular fornecedor',label('Nome do fornecedor','<input name="name" list="vendors" required maxlength="120"><datalist id="vendors">'+state.suppliers.map(s=>'<option value="'+esc(s.name)+'">').join('')+'</datalist>')+label('E-mail do contato','<input type="email" name="email" required>')+label('Senha individual (mínimo de 12 caracteres)','<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required>'),async b=>{await post('suppliers',b);state=await api('portal');if(after){newDialog();return false}await route();},'Vincular contato');}
+function supplierDialog(after){if(!state.manager)return;dialog('Vincular fornecedor',label('Nome do fornecedor','<input name="name" list="vendors" required maxlength="120"><datalist id="vendors">'+state.suppliers.map(s=>'<option value="'+esc(s.name)+'">').join('')+'</datalist>')+label('E-mail do contato','<input type="email" name="email" required>')+label('Senha individual (mínimo de 12 caracteres)','<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required>'),async b=>{await post('suppliers',b);state=await api('portal');if(after){newDialog();return false}await route();},'Vincular contato');}
 function newDialog(){if(!state.suppliers.length){supplierDialog(true);return}dialog('Abrir ficha de produto',label('Nome do produto','<input name="name" required maxlength="160">')+label('Gênero',genderSelect('gender',''))+label('Fornecedor','<select name="supplier_id" required>'+options([['','Selecione'],...state.suppliers.map(s=>[s.id,s.name])],filters.supplier)+'</select>')+label('Coleção','<input name="collection">')+label('Ano Desenvolvimento','<input type="number" min="1000" max="9999" name="developmentYear" placeholder="AAAA">')+label('Lançamento previsto','<input type="date" name="launch">'),async b=>{const r=await post('products',b);location.hash='produto/'+r.id;},'Abrir ficha');}
 function edit(k){const latest=history(k)[0],v=latest?.value||'';let input;
  if(k==='developmentType'||k==='pilotCount'){
@@ -695,6 +768,7 @@ function edit(k){const latest=history(k)[0],v=latest?.value||'';let input;
   const data=v?JSON.parse(v):null,number=history('orderNumber')[0]?.value;
   input='<input name="value" inputmode="decimal" placeholder="0,00" value="'+esc(data?.number===number?data.amount.replace('.',','):'')+'">';
  }
+ else if(k==='finalName')input='<input name="value" maxlength="200" value="'+esc(v)+'">';
  else if(k==='gender')input=genderSelect('value',v);
  else if(k==='setName')input='<input name="value" list="set-names" maxlength="120" value="'+esc(v)+'" placeholder="Escolha ou digite o nome"><datalist id="set-names">'+[...new Set(state.products.map(p=>p.setName).filter(Boolean))].map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>';
  else if(k==='status')input='<select name="value">'+options(stages.map(x=>[x,x]),v)+'</select>';
@@ -709,7 +783,7 @@ function edit(k){const latest=history(k)[0],v=latest?.value||'';let input;
   if(fileFields.includes(k)){const file=b.value;if(file.size>8*1024*1024)throw Error('O limite por arquivo é 8 MB.');await api(path,{method:'POST',headers:{...h,'Content-Type':file.type,'X-Filename':encodeURIComponent(file.name),'X-Order-Number':encodeURIComponent(history('orderNumber')[0]?.value||'')},body:file});}
  else if(k==='modelContractValue')await post(path,{value:JSON.stringify({number:history('orderNumber')[0]?.value,amount:inputAmount(b.value)})},h);
  else await post(path,{value:['cost','factor','retailPrice'].includes(k)?b.value.trim().replace(',','.'):b.value},h);
- detail=await api('products/'+detail.id);if(['setName','setPiece','name','orderNumber','modelContractValue','delivery','revisedDelivery','finalReceived','pilotApproval','status'].includes(k))state=await api('portal');expanded.add(k);ficha();notify('Campo atualizado.');});}
+ detail=await api('products/'+detail.id);if(['finalName','namedOn','setName','setPiece','name','orderNumber','modelContractValue','delivery','revisedDelivery','finalReceived','pilotApproval','status'].includes(k))state=await api('portal');expanded.add(k);ficha();notify('Campo atualizado.');});}
 document.getElementById('close-dialog').onclick=()=>modal.close();
 const dialogForm=$('dialogForm');
 modal.addEventListener('close',()=>{dialogForm.reset();$('dbody').replaceChildren();saveDialog=null;});
@@ -751,6 +825,6 @@ async function route(){const token=++routeEpoch;try{const result=await api('port
  else if(hash==='simulacao-multa'&&state.admin){app.innerHTML=nav('panel')+'<a class="back" href="#painel">‹ Voltar para produtos</a>'+penaltyDemo();}
  else if(hash==='pagamentos'&&state.admin){const rows=await api('payments');if(token===routeEpoch)paymentList(rows);}
  else if(hash==='exemplo'){detail=sample();expanded.add('cost');ficha();}
- else if(hash==='fornecedores'&&state.admin)suppliers();else panel();
+ else if(hash==='acessos'&&state.manager)await accessView();else if(hash==='fornecedores'&&state.admin)suppliers();else panel();
  }catch(e){if(token!==routeEpoch)return;app.innerHTML='<section class="hero"><div><small>CHASE</small><h1>Desenvolvimento de produtos</h1><p>'+esc(e.message)+'</p></div>'+(e.status===401?'<a target="_top" class="btn primary" href="/">Entrar no portal</a>':'<a href="#painel" class="btn">Voltar ao painel</a>')+'</section>';}}
 window.addEventListener('hashchange',route);route();

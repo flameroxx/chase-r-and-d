@@ -108,3 +108,22 @@
 .step-alert:not(:empty){display:inline-block;margin:4px 0 4px 10px}
 .schedule-late{color:#ad1e18;background:#fff0ed;font-size:12px;line-height:1.4;font-weight:700;padding:3px 7px;border-radius:4px}
 @media(max-width:650px){.step-alert:not(:empty){display:block;margin:5px 0}}
+
+.top .division{max-width:none;line-height:1.35;font-size:14px;letter-spacing:.005em;text-wrap:balance}
+.hero.rd-banner{padding:clamp(22px,2.6vw,34px) clamp(22px,3vw,40px);align-items:center;flex-direction:row;gap:24px;background:linear-gradient(110deg,#eeefe8,#e7eae0);border-color:#d9ddcf}
+.rd-banner small{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.13em;color:#535d4c}
+.rd-banner small::before{content:"";width:26px;height:2px;background:#78836c}
+.hero.rd-banner h1{font-size:clamp(30px,3.35vw,44px);font-weight:450;line-height:1.12;letter-spacing:-.042em;margin:10px 0 0;text-wrap:balance}
+.hero.rd-banner p{font-size:15px;line-height:1.45;margin:9px 0 0;color:#53584f}
+.hero.rd-banner .primary{padding:12px 19px;border:0;border-radius:8px;flex-shrink:0;background:#2d302a;color:white;font-size:15px;font-weight:600}
+.hero.rd-banner .primary:hover{background:#424b3b}
+@media(max-width:760px){
+ .top{height:auto;min-height:70px;flex-wrap:wrap;gap:8px 14px;padding-block:14px}
+ .top .division{flex:1 1 150px;font-size:13px;padding-left:14px}
+ .top #identity{overflow-wrap:anywhere}
+ .hero.rd-banner{flex-direction:column;align-items:flex-start;gap:17px;padding:21px}
+ .hero.rd-banner h1{font-size:clamp(26px,6vw,34px)}
+ .hero.rd-banner p{font-size:14px}
+}
+
+.accessHero{padding:26px 32px;margin:22px 0}.accessHero h1{font-size:38px;margin:8px 0}.accessTools{display:flex;gap:12px;margin:16px 0}.accessTools select{max-width:210px}.acct{display:grid;grid-template-columns:1.45fr 1fr .55fr auto;gap:16px;padding:20px;align-items:center;border-bottom:1px solid #deded7;font-size:14px;overflow-wrap:anywhere}.acct .meta{margin-top:5px}.acct button{padding:8px 12px;border:1px solid #ddd;border-radius:7px;background:white;color:#242624;font-size:13px}.acct button:hover{background:#efefe9}.acct .pill{background:#e8f1e5;color:#37593d;border-radius:20px;padding:5px 10px;width:max-content;font-size:12px}.acct .off{background:#f3e8e2;color:#814934}@media(max-width:800px){.acct{grid-template-columns:1fr auto}.acct>div:last-child{grid-column:1/-1}.accessTools{flex-wrap:wrap}.accessHero{padding:18px}}

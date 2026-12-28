@@ -29,6 +29,7 @@ module Portal
         record = owner.revisions.build(field: @field, value: value, version: base.to_i + 1, author: @user.email)
         record.files.attach(@upload.files) if @upload&.files&.any?
         record.save!
+        apply_final_name(value, previous) if @field == "finalName"
         recalculate if %w[cost factor].include?(@field)
       end
     end
@@ -79,6 +80,34 @@ module Portal
       end
       @product.update!(purchase_order: target)
       @order.destroy! if @order.number.nil?
+    end
+
+    def apply_final_name(value, previous)
+      original = latest(@product, "name")&.value.to_s
+      before = previous&.value.presence || original
+      after = value.presence || original
+      date = latest(@product, "namedOn")
+      if value.present? && date&.value.blank?
+        @product.revisions.create!(field: "namedOn", version: (date&.version || 0) + 1,
+          value: Time.current.in_time_zone("America/Sao_Paulo").to_date.iso8601, author: @user.email)
+      end
+      return if before.blank? || before == after
+
+      # Older drop rows carry a name only. Never guess between homonymous products.
+      key = before.strip.downcase
+      others = Revision.where(owner_type: "Product", field: %w[name finalName]).where.not(owner_id: @product.id)
+      return if others.where("LOWER(TRIM(revisions.value)) = ?", key).exists?
+
+      Drop.order(:id).lock.each do |drop|
+        payload = drop.payload.deep_dup
+        rows = payload.fetch("products", [])
+        item = rows.find { |row| row["name"].strip.downcase == key }
+        next unless item
+        next if rows.any? { |row| row != item && row["name"].strip.downcase == after.downcase }
+
+        item["name"] = after
+        drop.update!(payload: payload, version: drop.version + 1)
+      end
     end
 
     def recalculate

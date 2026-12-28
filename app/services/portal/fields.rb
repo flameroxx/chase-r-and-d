@@ -15,7 +15,7 @@ module Portal
                  namedOn registeredOn sentOn launchedOn] + ORDER_DATES + PRIVATE).freeze
     SUMMARY = (%w[developmentType pilotCount name gender finalName productLevels levelScore cost
                   moq status launch collection delivery sketch developmentYear setName setPiece
-                  sampleDate orderNumber modelContractValue] + SCHEDULE + ORDER_DATES).freeze
+                  sampleDate orderNumber modelContractValue notes launchPlan] + SCHEDULE + ORDER_DATES).freeze
     ALL = (SUMMARY + PRIVATE + %w[launchPlan fitting color sizes material next notes photo tech]).uniq.freeze
     DATES = (SCHEDULE + ORDER_DATES + %w[sampleDate delivery launch]).freeze
     STAGES = ["Em Desenvolvimento", "Aguardando Piloto", "Pedido Colocado", "Cancelado"].freeze
@@ -41,6 +41,7 @@ module Portal
       raise Error if CHOICES.key?(field) && !CHOICES[field].include?(text)
       raise Error if FORMATS.key?(field) && !FORMATS[field].match?(text)
       raise Error if field == "name" && text.blank?
+      raise Error if field == "finalName" && text.length > 200
       raise Error if field == "orderNumber" && text.length > 100
       return date(text) if DATES.include?(field)
 

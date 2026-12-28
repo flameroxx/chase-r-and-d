@@ -1,6 +1,42 @@
 require "test_helper"
 
 class PortalTest < ActionDispatch::IntegrationTest
+  test "somente gerenciadores alteram contas e vinculam contatos" do
+    [@member, @admin].each do |user|
+      sign_in user
+      get "/api/accounts", as: :json
+      assert_response :forbidden
+      post "/api/accounts", params: { profile: "manager" }, as: :json
+      assert_response :forbidden
+      post "/api/suppliers", params: { name: "Teste" }, as: :json
+      assert_response :forbidden
+      sign_out user
+    end
+  end
+
+  test "gestão de equipe, redefinição, bloqueio e proteção da própria conta" do
+    @admin.update!(manager: true)
+    sign_in @admin
+    attrs = { email: "staff@example.invalid", profile: "team", status: "on", password: SecureRandom.hex(16) }
+    post "/api/accounts", params: attrs, as: :json
+    assert_response :success
+    staff = User.find_by!(email: attrs[:email])
+    assert staff.admin?
+    assert_not staff.manager?
+    get "/api/accounts", as: :json
+    assert_response :success
+    assert_not_includes response.body, staff.encrypted_password
+    password = SecureRandom.hex(16)
+    post "/api/accounts", params: { id: staff.id, version: staff.lock_version, action_type: "password", password: password }, as: :json
+    assert_response :success
+    assert staff.reload.valid_password?(password)
+    post "/api/accounts", params: attrs.merge(id: staff.id, version: staff.lock_version, status: "off"), as: :json
+    assert_response :success
+    assert_not staff.reload.active_for_authentication?
+    post "/api/accounts", params: attrs.merge(id: @admin.id, version: @admin.lock_version), as: :json
+    assert_response :forbidden
+  end
+
   setup do
     @admin = new_user
     @a = Supplier.create!(name: "Fábrica A")
@@ -33,6 +69,7 @@ class PortalTest < ActionDispatch::IntegrationTest
   end
 
   test "vínculo de contato não concede administração nem revela senha" do
+    @admin.update!(manager: true)
     sign_in @admin
     password = SecureRandom.hex(16)
     post "/api/suppliers", params: { name: @a.name, email: "teste@example.invalid",
@@ -142,4 +179,36 @@ class PortalTest < ActionDispatch::IntegrationTest
     get "#{url}/file/contractFile/1"
     assert_response :not_found
   end
+
+  test "a definição do nome registra a data uma vez e preserva a ficha original e o check" do
+    sign_in @admin
+    product = create_item(@a, name: "Referência inicial")
+    drop = Drop.create!(payload: { "products" => [{ "name" => "Referência inicial", "selected" => true }] })
+    change_field(product, "finalName", "Modelo aprovado")
+    assert_response :success
+    assert_equal Date.current.iso8601, product.revisions.find_by!(field: "namedOn").value
+    assert_equal "Referência inicial", product.revisions.find_by!(field: "name").value
+    assert_equal({ "name" => "Modelo aprovado", "selected" => true }, drop.reload.payload["products"].first)
+    assert_equal 2, drop.version
+    change_field(product, "finalName", "Modelo revisado", version: 1)
+    assert_response :success
+    assert_equal 1, product.revisions.where(field: "namedOn").count
+    assert_equal "Modelo revisado", drop.reload.payload["products"].first["name"]
+    row = Portal::Presenter.new(@admin).panel[:products].find { |p| p[:id] == product.public_id }
+    refute_includes row[:pendingFields], "finalName"
+  end
+
+  test "não troca nomes ambíguos entre fornecedores nem substitui data manual" do
+    sign_in @admin
+    product = create_item(@a)
+    create_item(@b)
+    drop = Drop.create!(payload: { "products" => [{ "name" => "Modelo teste", "selected" => false }] })
+    change_field(product, "namedOn", "2026-10-02")
+    assert_response :success
+    change_field(product, "finalName", "Peça revisada")
+    assert_response :success
+    assert_equal "2026-10-02", product.revisions.where(field: "namedOn").sole.value
+    assert_equal "Modelo teste", drop.reload.payload["products"].first["name"]
+  end
+
 end
