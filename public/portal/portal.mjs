@@ -277,7 +277,7 @@ function bindProductLaunch(demo){
 
 const $=id=>document.getElementById(id),app=$('app'),modal=$('modal');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const stages=["Em Desenvolvimento", "Aguardando Piloto", "Pedido Colocado", "Cancelado"];
+const stages=["Em Desenvolvimento", "Aguardando Piloto", "Pedido Colocado", "Lançado", "Cancelado"];
 const productScheduleFields=['try1','try2','try3','namedOn','registeredOn','sentOn','photoReceived','launchedOn','techApproval','techDue','pilot1','pilot2','pilot3','pilot2Due','pilot3Due','pilotApproval','pilotApprovalDue','finalReceived'];
 const orderDateFields=['contractDate','paymentDate','contractDue','paymentDue','revisedDelivery'];
 const orderFileFields=['contractFile','plannerFile'];
