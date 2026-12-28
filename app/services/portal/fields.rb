@@ -18,7 +18,7 @@ module Portal
                   sampleDate orderNumber modelContractValue notes launchPlan] + SCHEDULE + ORDER_DATES).freeze
     ALL = (SUMMARY + PRIVATE + %w[launchPlan fitting color sizes material next notes photo tech]).uniq.freeze
     DATES = (SCHEDULE + ORDER_DATES + %w[sampleDate delivery launch]).freeze
-    STAGES = ["Em Desenvolvimento", "Aguardando Piloto", "Pedido Colocado", "Cancelado"].freeze
+    STAGES = ["Em Desenvolvimento", "Aguardando Piloto", "Pedido Colocado", "Lançado", "Cancelado"].freeze
     LEVELS = %w[Premium Standard Basic].freeze
     CHOICES = {
       "gender" => ["", "Feminino", "Masculino"], "developmentType" => %w[Casual Fitness],
